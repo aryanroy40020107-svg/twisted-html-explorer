@@ -1,0 +1,49 @@
+name: Build and Deploy Twisted Explorer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout script repository
+        uses: actions/checkout@v4
+
+      - name: Sparse-checkout Twisted Milestones (8.2.0 -> 16.0.0 -> Latest)
+        run: |
+          mkdir -p /tmp/repos
+          TW_HOST="github.com"
+          TW_PATH="twisted/twisted.git"
+          TW_REPO="https://${TW_HOST}/${TW_PATH}"
+
+          git clone --depth 1 --filter=blob:none --sparse --branch "twisted-8.2.0" "$TW_REPO" "/tmp/repos/twisted-8.2.0"
+          git -C "/tmp/repos/twisted-8.2.0" sparse-checkout set --no-cone \
+            twisted/internet
+
+          git clone --depth 1 --filter=blob:none --sparse --branch "twisted-16.0.0" "$TW_REPO" "/tmp/repos/twisted-16.0.0"
+          git -C "/tmp/repos/twisted-16.0.0" sparse-checkout set --no-cone \
+            src/twisted/internet
+
+          git clone --depth 1 --filter=blob:none --sparse "$TW_REPO" "/tmp/repos/twisted-latest"
+          git -C "/tmp/repos/twisted-latest" sparse-checkout set --no-cone \
+            src/twisted/internet
+
+      - name: Generate Multi-Version Clickable HTML
+        run: |
+          python3 build_html.py /tmp/repos /tmp/site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: /tmp/site
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
